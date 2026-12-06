@@ -48,7 +48,8 @@ function classifyDifferences(reference, experiment) {
       for (const start of recordOffsets(sony1, index)) {
         if (start + 4 > shared - (sony1 ? 4 : 0)) continue;
         for (let offset = start; offset < start + 4; offset++) {
-          mapped.set(offset, 'Mapped position (' + name + ')');
+          mapped.set(offset, sony1 && index >= 2 && index <= 7
+            ? 'Candidate ' + name + ' locations' : 'Mapped position (' + name + ')');
         }
       }
     });
@@ -81,6 +82,10 @@ function colorDepthReport(reference, experiment) {
     const payloadEnd = bytes.length - (sony1 ? 4 : 0);
     return offset + 4 <= payloadEnd ? dv(bytes).getInt32(offset, true) : null;
   };
+  const findings = [];
+  let unchanged = 0;
+  let allUnchangedZero = true;
+  const signed = value => value > 0 ? '+' + value : String(value);
   for (const [index, channel] of names.entries()) {
     if (index < 2 || index > 7) continue;
     const offsets = recordOffsets(sony1, index);
@@ -89,10 +94,26 @@ function colorDepthReport(reference, experiment) {
     const comparable = offsets.filter((_, i) => before[i] !== null && after[i] !== null).length;
     const changed = before.filter((value, i) => value !== null && after[i] !== null && value !== after[i]).length;
     const display = values => values.map(value => value ?? '—').join(' / ');
-    lines.push(channel + ': ' + display(before) + ' → ' + display(after)
+    const label = sony1 ? 'Candidate ' + channel + ' locations' : channel;
+    if (comparable < 3) {
+      findings.push(label + ': only ' + comparable + ' of 3 records can be compared.');
+    } else if (!changed) {
+      unchanged++;
+      allUnchangedZero &&= before.every(value => value === 0);
+    } else if (before.every(value => value === before[0]) && after.every(value => value === after[0])) {
+      findings.push(label + ' changed from ' + signed(before[0]) + ' to ' + signed(after[0]) + ' in all three stored values.');
+    } else {
+      findings.push(label + ': ' + changed + ' of 3 stored values changed.');
+    }
+    lines.push(label + ': ' + display(before) + ' → ' + display(after)
       + ' (' + changed + ' changed, ' + comparable + '/3 comparable)');
   }
-  return lines;
+  if (unchanged) {
+    const group = sony1 ? 'candidate channel groups' : 'channels';
+    findings.push(unchanged + ' of 6 ' + group + (allUnchangedZero ? ' stayed at 0.' : ' stayed unchanged.'));
+  }
+  if (sony1) findings.push('Whether these locations affect the image is unverified.');
+  return [...findings, '', ...lines];
 }
 
 function updateReport() {
@@ -106,13 +127,14 @@ function updateReport() {
   const counts = classifyDifferences(reference.bytes, experiment.bytes);
   const total = Array.from(counts.values()).reduce((a, b) => a + b, 0);
   const lines = ['CHROMA Studio v0.3-dev'];
+  if (total && counts.get('SONY1 header') === total) lines.push('Only the file header changed.');
+  lines.push('', ...colorDepthReport(reference.bytes, experiment.bytes));
   for (const [role, file] of [['Reference', reference], ['Experiment', experiment]]) {
     lines.push('', role + ': ' + file.name + ' (' + file.bytes.length + ' bytes)', describeHeader(file.bytes));
   }
   lines.push('', 'Differing byte positions: ' + total);
   for (const [label, count] of counts) lines.push(label + ': ' + count);
   lines.push('Comparison uses absolute offsets. Mapped positions indicate overlap with the observed layout.');
-  lines.push('', ...colorDepthReport(reference.bytes, experiment.bytes));
   $('report').textContent = lines.join('\n');
   $('exportReport').disabled = false;
 }
