@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CHROMA Studio</title><style>
 :root{color-scheme:dark;--bg:#101416;--panel:#192124;--line:#344247;--mint:#77dbb0;--muted:#a2b1b6}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#e8efef;font:15px system-ui}main{max-width:1200px;margin:auto;padding:24px}header{border-bottom:1px solid var(--line);padding-bottom:20px}h1{font-size:34px;letter-spacing:.12em;margin:8px 0}h2{font-size:18px;margin:0 0 16px}small,.muted{color:var(--muted)}.tag{color:var(--mint);font:12px monospace;letter-spacing:.1em}section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px}.grid section{margin:0}button,input,select,textarea{font:inherit;color:inherit;background:#11191c;border:1px solid #53666b;border-radius:6px;padding:10px;max-width:100%}button{cursor:pointer;color:var(--mint)}button:disabled{opacity:.4}label{display:block;margin:10px 0}input[type=range]{width:100%;accent-color:var(--mint)}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 monospace}table{border-collapse:collapse;width:100%;font:13px monospace}td,th{padding:9px;text-align:left;border-bottom:1px solid var(--line)}th{color:var(--muted)}.scroll{overflow:auto;max-height:360px}.ok{color:var(--mint)}.warn{color:#e6ba74}textarea{width:100%;min-height:130px}nav{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}nav a{color:var(--mint)}.channel{display:grid;grid-template-columns:80px 1fr 40px;align-items:center;gap:10px}a{color:var(--mint)}@media(max-width:600px){main{padding:12px}h1{font-size:25px}section{padding:14px}}
-</style></head><body><main><header><div class="tag">PROJECT CHROMA / RESEARCH BUILD v0.2</div><h1>CHROMA STUDIO</h1><div class="muted">Sony binary research laboratory · Local processing · Read-only</div><nav><a href="#files">01 Files</a><a href="#compare">02 Compare</a><a href="#hex">03 Hex</a><a href="#map">04 Map</a><a href="#lab">05 Lab</a><a href="#journal">06 Journal</a><a href="#research">07 Report</a></nav></header>
+</style></head><body><main><header><div class="tag">PROJECT CHROMA / RESEARCH BUILD v0.3-dev</div><h1>CHROMA STUDIO</h1><div class="muted">Sony binary research laboratory · Local processing · Read-only</div><nav><a href="#files">01 Files</a><a href="#compare">02 Compare</a><a href="#hex">03 Hex</a><a href="#map">04 Map</a><a href="#lab">05 Lab</a><a href="#journal">06 Journal</a><a href="#research">07 Report</a></nav></header>
 <section id="files"><h2>01 / File inspector</h2><label>Import original DAT files (multiple allowed)<br><input id="upload" type="file" multiple accept=".dat,.DAT,application/octet-stream"></label><div id="status" role="status" class="muted">No files loaded. Extract ZIP archives in Files first.</div><div class="scroll"><table><thead><tr><th>File</th><th>Header / model</th><th>Bytes</th><th>Payload checksum*</th></tr></thead><tbody id="inventory"></tbody></table></div><small>* Tests the observed SONY1 additive checksum, not camera acceptance.</small></section>
 <div class="grid"><section id="compare"><h2>02 / Byte comparator</h2><label>Reference <select id="a"></select></label><label>Experiment <select id="b"></select></label><button id="diff">Compare</button> <button id="csv" disabled>Export differences CSV</button><pre id="summary">Load two files.</pre><div class="scroll"><table><thead><tr><th>Offset</th><th>Hex</th><th>A</th><th>B</th></tr></thead><tbody id="diffrows"></tbody></table></div></section><section id="hex"><h2>03 / Hex inspector</h2><label>File <select id="hfile"></select></label><label>Offset (decimal or 0x hex) <input id="offset" value="19606"></label><button id="inspect">Inspect 128 bytes</button><pre id="hexout">No file selected.</pre><h2>Header analysis</h2><pre id="headerInfo">Select a file.</pre><h2>Checksum lab</h2><pre id="checksum">Select a file.</pre></section></div>
 <section id="map"><h2>04 / Parameter map</h2><label>Inspect file <select id="mfile"></select></label><div class="scroll"><table><thead><tr><th>Parameter</th><th>Offsets (decimal)</th><th>Signed values</th><th>Evidence</th></tr></thead><tbody id="maprows"></tbody></table></div><small>Offsets apply only to the observed export layout; model detection does not guarantee layout compatibility.</small></section>
@@ -10,7 +10,12 @@
 $('upload').onchange=async e=>{try{for(const f of e.target.files)files.push({name:f.name,bytes:new Uint8Array(await f.arrayBuffer())});refresh();$('status').textContent=files.length+' files loaded locally.'}catch(err){$('status').textContent=String(err)}};function refresh(){for(const id of ['a','b','hfile','mfile']){let el=$(id),old=el.value;el.replaceChildren();files.forEach((f,i)=>el.add(new Option(f.name,i)));if(old!=='')el.value=old;}if(files.length>1&&$('a').value===$('b').value)$('b').value='1';$('inventory').replaceChildren();for(const f of files){let b=f.bytes,check=is6(b)&&b.length>=64?sum(b)===dv(b).getUint32(b.length-4,true)?'MATCH':'MISMATCH':'Not tested';row($('inventory'),[f.name,model(b),b.length.toLocaleString(),check]);}inspect();map();updateReport();}
 $('diff').onclick=()=>{let a=selected('a'),b=selected('b');if(!a||!b)return;differences=[];for(let i=0;i<Math.max(a.length,b.length);i++)if(a[i]!==b[i])differences.push([i,'0x'+hex(i,6),a[i]===undefined?'—':hex(a[i]),b[i]===undefined?'—':hex(b[i])]);$('summary').textContent=`${differences.length.toLocaleString()} differing byte positions / ${Math.max(a.length,b.length).toLocaleString()}\nShowing first 1000 differences.`;$('diffrows').replaceChildren();differences.slice(0,1000).forEach(d=>row($('diffrows'),d));$('csv').disabled=false;};$('csv').onclick=()=>download('chroma-differences.csv','offset,hex,reference,experiment\n'+differences.map(d=>d.join(',')).join('\n'),'text/csv');
 function inspect(){let b=selected('hfile');if(!b)return;$('headerInfo').textContent=describeHeader(b);$('checksum').textContent=is6(b)&&b.length>=64?`Header byte 57: 0x${hex(b[57])} (unknown)\nComputed payload sum: ${sum(b)}\nStored LE uint32: ${dv(b).getUint32(b.length-4,true)}\n${sum(b)===dv(b).getUint32(b.length-4,true)?'MATCH':'MISMATCH'}`:'SONY1 checksum test not applicable.';let raw=$('offset').value.trim(),o=Number(raw);if(!raw||!Number.isSafeInteger(o)||o<0||o>=b.length){$('hexout').textContent='Invalid offset.';return}let lines=[];for(let i=o;i<Math.min(o+128,b.length);i+=16){let chunk=b.slice(i,Math.min(i+16,o+128));lines.push(hex(i,6)+'  '+Array.from(chunk,x=>hex(x)).join(' ')+'  '+ascii(chunk))}$('hexout').textContent=lines.join('\n');}$('inspect').onclick=inspect;$('hfile').onchange=inspect;
-const names=['Saturation','Color Phase','Red','Green','Blue','Cyan','Magenta','Yellow','Detail'];function map(){let b=selected('mfile');$('maprows').replaceChildren();if(!b)return;if(!is5(b)&&!is6(b)){row($('maprows'),['Unsupported header','—','—','Unknown']);return}names.forEach((n,i)=>{let base=(is6(b)?19606:9728)+156*i,os=[base,base+52,base+104];row($('maprows'),[n,os.join(' / '),os.map(o=>o+4<=b.length?dv(b).getInt32(o,true):'—').join(' / '),is6(b)?(i>=2&&i<=7?'Candidate':'Observed in experiments'):(i>=2&&i<=7?'Observed in experiments':'Expected position')]);});}$('mfile').onchange=map;
+const names=['Saturation','Color Phase','Red','Green','Blue','Cyan','Magenta','Yellow','Detail'];function recordOffsets(sony1, index) {
+  const base = (sony1 ? 19606 : 9728) + 156 * index;
+  return [base, base + 52, base + 104];
+}
+
+function map(){let b=selected('mfile');$('maprows').replaceChildren();if(!b)return;if(!is5(b)&&!is6(b)){row($('maprows'),['Unsupported header','—','—','Unknown']);return}names.forEach((n,i)=>{let os=recordOffsets(is6(b),i);row($('maprows'),[n,os.join(' / '),os.map(o=>o+4<=b.length?dv(b).getInt32(o,true):'—').join(' / '),is6(b)?(i>=2&&i<=7?'Candidate':'Observed in experiments'):(i>=2&&i<=7?'Observed in experiments':'Expected position')]);});}$('mfile').onchange=map;
 function layout(bytes) {
   if (is6(bytes)) return 'SONY1 ILCE-7RM6';
   if (is5(bytes)) return 'SONY0 ILCE-7RM5';
@@ -40,8 +45,7 @@ function classifyDifferences(reference, experiment) {
   const mapped = new Map();
   if (sony1 || sony0) {
     names.forEach((name, index) => {
-      const base = (sony1 ? 19606 : 9728) + 156 * index;
-      for (const start of [base, base + 52, base + 104]) {
+      for (const start of recordOffsets(sony1, index)) {
         if (start + 4 > shared - (sony1 ? 4 : 0)) continue;
         for (let offset = start; offset < start + 4; offset++) {
           mapped.set(offset, 'Mapped position (' + name + ')');
@@ -63,6 +67,34 @@ function classifyDifferences(reference, experiment) {
   return counts;
 }
 
+function colorDepthReport(reference, experiment) {
+  const lines = ['Color Depth comparison'];
+  const sony1 = is6(reference);
+  if ((!sony1 && !is5(reference)) || layout(reference) !== layout(experiment)) {
+    lines.push('Select two files with the same recognized model signature.');
+    return lines;
+  }
+
+  lines.push(sony1 ? 'SONY1 candidate positions' : 'SONY0 positions observed in experiments');
+  lines.push('Signed 32-bit values in record order. A dash marks an incomplete record.');
+  const readRecord = (bytes, offset) => {
+    const payloadEnd = bytes.length - (sony1 ? 4 : 0);
+    return offset + 4 <= payloadEnd ? dv(bytes).getInt32(offset, true) : null;
+  };
+  for (const [index, channel] of names.entries()) {
+    if (index < 2 || index > 7) continue;
+    const offsets = recordOffsets(sony1, index);
+    const before = offsets.map(offset => readRecord(reference, offset));
+    const after = offsets.map(offset => readRecord(experiment, offset));
+    const comparable = offsets.filter((_, i) => before[i] !== null && after[i] !== null).length;
+    const changed = before.filter((value, i) => value !== null && after[i] !== null && value !== after[i]).length;
+    const display = values => values.map(value => value ?? '—').join(' / ');
+    lines.push(channel + ': ' + display(before) + ' → ' + display(after)
+      + ' (' + changed + ' changed, ' + comparable + '/3 comparable)');
+  }
+  return lines;
+}
+
 function updateReport() {
   differences = [];
   $('csv').disabled = true;
@@ -73,13 +105,14 @@ function updateReport() {
   const experiment = files[Number($('b').value)];
   const counts = classifyDifferences(reference.bytes, experiment.bytes);
   const total = Array.from(counts.values()).reduce((a, b) => a + b, 0);
-  const lines = ['CHROMA Studio v0.2'];
+  const lines = ['CHROMA Studio v0.3-dev'];
   for (const [role, file] of [['Reference', reference], ['Experiment', experiment]]) {
     lines.push('', role + ': ' + file.name + ' (' + file.bytes.length + ' bytes)', describeHeader(file.bytes));
   }
   lines.push('', 'Differing byte positions: ' + total);
   for (const [label, count] of counts) lines.push(label + ': ' + count);
   lines.push('Comparison uses absolute offsets. Mapped positions indicate overlap with the observed layout.');
+  lines.push('', ...colorDepthReport(reference.bytes, experiment.bytes));
   $('report').textContent = lines.join('\n');
   $('exportReport').disabled = false;
 }
